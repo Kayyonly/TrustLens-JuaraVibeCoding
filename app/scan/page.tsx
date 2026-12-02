@@ -1,7 +1,7 @@
 /* eslint-disable */
 "use client"
 
-import React, { useState } from "react"
+import React, { useEffect, useState } from "react"
 import Tesseract from "tesseract.js"
 import { motion, AnimatePresence } from "framer-motion"
 import { Upload, FileImage, AlertCircle, ScanSearch, RefreshCw, History } from "lucide-react"
@@ -55,6 +55,12 @@ export default function ScanPage() {
   const [textValidation, setTextValidation] = useState("")
   const [ocrQuality, setOcrQuality] = useState<OcrQuality>(null)
   const [result, setResult] = useState<AnalysisResult | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (imagePreview?.startsWith("blob:")) URL.revokeObjectURL(imagePreview)
+    }
+  }, [imagePreview])
 
   const handleFileSelect = (file: File) => {
     if (!file || !file.type.startsWith("image/")) return
