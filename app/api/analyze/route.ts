@@ -4,6 +4,10 @@ import { NextResponse } from "next/server"
 const genAI = new GoogleGenerativeAI(process.env.GOOGLE_API_KEY!)
 const model = genAI.getGenerativeModel({ model: "gemini-3.1-flash-lite" })
 
+const MAX_TEXT_LENGTH = 12_000
+const MAX_IMAGE_BYTES = 6 * 1024 * 1024
+const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"])
+
 // --- LAPIS 2: KAMUS DARURAT (NORMALIZATION MAP) ---
 // Jika Gemini masih membandel memberikan kategori bahasa Inggris saat mode 'id', ini akan menimpanya.
 const categoryTranslationMap: Record<string, string> = {
@@ -140,7 +144,41 @@ ${JSON_STRUCTURE}
 export async function POST(req: Request) {
   try {
     const body = await req.json()
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return NextResponse.json({ success: false, error: "Invalid request body." }, { status: 400 })
+    }
+
     const language: string = body.language ?? "id"
+    if (language !== "id" && language !== "en") {
+      return NextResponse.json({ success: false, error: "Unsupported language." }, { status: 400 })
+    }
+
+    const hasImage = typeof body.image === "string" && body.image.length > 0
+    const hasText = typeof body.text === "string" && body.text.trim().length > 0
+    if (hasImage === hasText) {
+      return NextResponse.json(
+        { success: false, error: "Provide exactly one non-empty text or image input." },
+        { status: 400 },
+      )
+    }
+
+    if (hasText && body.text.length > MAX_TEXT_LENGTH) {
+      return NextResponse.json(
+        { success: false, error: `Text input must be ${MAX_TEXT_LENGTH} characters or fewer.` },
+        { status: 413 },
+      )
+    }
+
+    if (hasImage) {
+      const mimeType = typeof body.mimeType === "string" ? body.mimeType : ""
+      const estimatedBytes = Math.ceil((body.image.length * 3) / 4)
+      if (!ALLOWED_IMAGE_TYPES.has(mimeType)) {
+        return NextResponse.json({ success: false, error: "Unsupported image type." }, { status: 415 })
+      }
+      if (estimatedBytes > MAX_IMAGE_BYTES || !/^[A-Za-z0-9+/]*={0,2}$/.test(body.image)) {
+        return NextResponse.json({ success: false, error: "Image input is too large or invalid." }, { status: 413 })
+      }
+    }
 
     let result
 
