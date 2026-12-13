@@ -4,6 +4,14 @@ import { NextResponse } from "next/server"
 const genAI = new GoogleGenerativeAI(process.env.GOOGLE_API_KEY!)
 const model = genAI.getGenerativeModel({ model: "gemini-3.1-flash-lite" })
 
+// Keep the public analysis endpoint from accepting unbounded input that can
+// exhaust model quota or memory. These limits are intentionally generous for
+// normal screenshots and conversation transcripts.
+const MAX_TEXT_LENGTH = 20_000
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024
+const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"])
+
+
 // --- LAPIS 2: KAMUS DARURAT (NORMALIZATION MAP) ---
 // Jika Gemini masih membandel memberikan kategori bahasa Inggris saat mode 'id', ini akan menimpanya.
 const categoryTranslationMap: Record<string, string> = {
@@ -139,20 +147,40 @@ ${JSON_STRUCTURE}
 
 export async function POST(req: Request) {
   try {
-    const body = await req.json()
-    const language: string = body.language ?? "id"
+    const body: unknown = await req.json()
+    if (!body || typeof body !== "object") {
+      return NextResponse.json({ success: false, error: "Invalid request body." }, { status: 400 })
+    }
+
+    const payload = body as Record<string, unknown>
+    const language = payload.language === "en" ? "en" : payload.language === "id" || payload.language == null ? "id" : null
+    if (!language) {
+      return NextResponse.json({ success: false, error: "Language must be 'id' or 'en'." }, { status: 400 })
+    }
 
     let result
 
-    if (body.image) {
+    if (typeof payload.image === "string" && payload.image.length > 0) {
+      const mimeType = typeof payload.mimeType === "string" ? payload.mimeType : "image/jpeg"
+      const estimatedBytes = Math.floor(payload.image.length * 3 / 4)
+      if (!ALLOWED_IMAGE_TYPES.has(mimeType) || estimatedBytes > MAX_IMAGE_BYTES) {
+        return NextResponse.json({ success: false, error: "Image is invalid or too large (maximum 10 MB)." }, { status: 413 })
+      }
+
       const parts: Part[] = [
-        { inlineData: { mimeType: body.mimeType ?? "image/jpeg", data: body.image } },
+        { inlineData: { mimeType, data: payload.image } },
         { text: buildPrompt(language, "Analyze the conversation visible in this screenshot image.") },
       ]
       result = await model.generateContent(parts)
-    } else {
-      const prompt = buildPrompt(language, `Conversation to analyze:\n${body.text}`)
+    } else if (typeof payload.text === "string" && payload.text.trim().length > 0) {
+      const text = payload.text.trim()
+      if (text.length > MAX_TEXT_LENGTH) {
+        return NextResponse.json({ success: false, error: "Conversation text is too long (maximum 20,000 characters)." }, { status: 413 })
+      }
+      const prompt = buildPrompt(language, `Conversation to analyze:\n${text}`)
       result = await model.generateContent(prompt)
+    } else {
+      return NextResponse.json({ success: false, error: "Provide conversation text or an image to analyze." }, { status: 400 })
     }
 
     const raw = result.response
