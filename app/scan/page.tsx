@@ -53,6 +53,7 @@ export default function ScanPage() {
   const [extractedText, setExtractedText] = useState("")
   const [textInput, setTextInput] = useState("")
   const [textValidation, setTextValidation] = useState("")
+  const [requestError, setRequestError] = useState("")
   const [ocrQuality, setOcrQuality] = useState<OcrQuality>(null)
   const [result, setResult] = useState<AnalysisResult | null>(null)
 
@@ -64,6 +65,7 @@ export default function ScanPage() {
     setOcrQuality(null)
     setResult(null)
     setTextValidation("")
+    setRequestError("")
   }
 
   const runTextAnalysis = async () => {
@@ -74,6 +76,8 @@ export default function ScanPage() {
     }
 
     setLoading(true)
+    setRequestError("")
+    setResult(null)
     setTextValidation("")
     setSelectedFile(null)
     setImagePreview(null)
@@ -87,23 +91,28 @@ export default function ScanPage() {
         body: JSON.stringify({ text: trimmed, language }),
       })
       const data = await response.json()
-      setResult(data.result)
+      if (!response.ok || data?.success !== true || !data.result) {
+        throw new Error("Analysis request failed")
+      }
+      const analysisData = data.result as AnalysisResult
+      setResult(analysisData)
 
       addScan({
         id: Date.now().toString(),
         timestamp: Date.now(),
-        title: `Text: ${data.result.scam_category?.name || "Analysis"}`,
-        threatScore: parseInt(data.result.scam_probability.replace(/\D/g, "")) || 0,
-        threatLevel: data.result.threat_level,
-        category: data.result.scam_category?.name || "Unknown",
-        summary: data.result.summary,
+        title: `Text: ${analysisData.scam_category?.name || "Analysis"}`,
+        threatScore: parseInt(analysisData.scam_probability.replace(/\D/g, "")) || 0,
+        threatLevel: analysisData.threat_level,
+        category: analysisData.scam_category?.name || "Unknown",
+        summary: analysisData.summary,
         thumbnail: null,
-        result: data.result,
+        result: analysisData,
         mode: "text",
         textPreview: trimmed.slice(0, 140)
       } as any)
     } catch (error) {
       console.error(error)
+      setRequestError(t.analysisError)
     } finally {
       setLoading(false)
     }
@@ -120,6 +129,8 @@ export default function ScanPage() {
   const runAnalysis = async () => {
     if (!selectedFile) return
     setLoading(true)
+    setRequestError("")
+    setResult(null)
 
     try {
       const base64 = await new Promise<string>((resolve) => {
@@ -150,7 +161,10 @@ export default function ScanPage() {
       })
 
       const data = await response.json()
-      const analysisData = data.result
+      if (!response.ok || data?.success !== true || !data.result) {
+        throw new Error("Analysis request failed")
+      }
+      const analysisData = data.result as AnalysisResult
       setResult(analysisData)
 
       // Simpan ke History
@@ -169,6 +183,7 @@ export default function ScanPage() {
 
     } catch (error) {
       console.error("Processing Pipeline Error:", error)
+      setRequestError(t.analysisError)
     } finally {
       setLoading(false)
     }
@@ -178,11 +193,12 @@ export default function ScanPage() {
   const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => { e.preventDefault(); setIsDragging(true) }
   const handleDragLeave = (e: React.DragEvent<HTMLDivElement>) => { e.preventDefault(); setIsDragging(false) }
   const handleDrop = (e: React.DragEvent<HTMLDivElement>) => { e.preventDefault(); setIsDragging(false); const file = e.dataTransfer.files?.[0]; if (file) handleFileSelect(file) }
-  const clearSelection = () => { setSelectedFile(null); setImagePreview(null); setExtractedText(""); setOcrQuality(null); setResult(null); }
+  const clearSelection = () => { setSelectedFile(null); setImagePreview(null); setExtractedText(""); setOcrQuality(null); setResult(null); setRequestError(""); }
 
   const runDemoAnalysis = async () => {
     const textToAnalyze = t.demoText
     clearSelection()
+    setRequestError("")
     setOcrQuality("good")
     setExtractedText(textToAnalyze)
     setLoading(true)
@@ -194,21 +210,26 @@ export default function ScanPage() {
         body: JSON.stringify({ text: textToAnalyze, language }),
       })
       const data = await response.json()
-      setResult(data.result)
+      if (!response.ok || data?.success !== true || !data.result) {
+        throw new Error("Analysis request failed")
+      }
+      const analysisData = data.result as AnalysisResult
+      setResult(analysisData)
 
       addScan({
         id: Date.now().toString(),
         timestamp: Date.now(),
-        title: `Demo: ${data.result.scam_category?.name || "Analysis"}`,
-        threatScore: parseInt(data.result.scam_probability.replace(/\D/g, "")) || 0,
-        threatLevel: data.result.threat_level,
-        category: data.result.scam_category?.name || "Unknown",
-        summary: data.result.summary,
+        title: `Demo: ${analysisData.scam_category?.name || "Analysis"}`,
+        threatScore: parseInt(analysisData.scam_probability.replace(/\D/g, "")) || 0,
+        threatLevel: analysisData.threat_level,
+        category: analysisData.scam_category?.name || "Unknown",
+        summary: analysisData.summary,
         thumbnail: null,
-        result: data.result
+        result: analysisData
       })
     } catch (error) {
       console.error(error)
+      setRequestError(t.analysisError)
     } finally {
       setLoading(false)
     }
@@ -398,6 +419,13 @@ export default function ScanPage() {
                 </button>
               </div>
             </motion.div>
+          )}
+
+          {requestError && (
+            <p role="alert" className="mt-6 flex items-center gap-2 text-sm text-red-300">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              {requestError}
+            </p>
           )}
 
           <AnimatePresence>

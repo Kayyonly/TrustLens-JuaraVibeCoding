@@ -59,6 +59,7 @@ export const DICTIONARY = {
     textAnalyzeBtn: "Analisis Teks",
     textValidation: "Masukkan percakapan terlebih dahulu.",
     textModeBadge: "ANALISIS TEKS",
+    analysisError: "Analisis gagal. Periksa koneksi Anda dan coba lagi.",
   },
   en: {
     navFeatures: "Features", navTech: "Technology", navAbout: "About", navScanner: "Open Scanner", navTechMobile: "Tech", navLearn: "Docs", navLearnMobile: "Learn",
@@ -113,6 +114,7 @@ export const DICTIONARY = {
     textAnalyzeBtn: "Analyze Text",
     textValidation: "Add conversation text before analyzing.",
     textModeBadge: "TEXT ANALYSIS",
+    analysisError: "Analysis failed. Check your connection and try again.",
   }
 }
 
